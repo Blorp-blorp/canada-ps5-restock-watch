@@ -337,6 +337,15 @@ def cmd_setup(_args):
                 break
             print("   A topic is letters, numbers, - and _ only. A display name is set in the app.")
     alerts["ntfy_topic"] = topic
+    print("   A second topic can carry only the \"in stock\" alerts, with no warnings or daily summary.")
+    print("   Give that one to anyone else who wants to know about restocks.")
+    extra = alerts.get("ntfy_stock_only_topics") or []
+    extra = [extra] if isinstance(extra, str) else list(extra)
+    if not extra and yes("   Make a stock-only topic?", False):
+        extra = ["ps5-stock-" + "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(16))]
+    if extra:
+        print(f"   Stock-only topic:  {', '.join(extra)}")
+    alerts["ntfy_stock_only_topics"] = extra
 
     print("\n4. Text message by iMessage, sent from this Mac's Messages app.")
     print("   Good for texting someone else. A text to your own number may arrive without a notification.")

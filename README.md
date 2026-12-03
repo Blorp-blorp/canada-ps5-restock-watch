@@ -86,7 +86,9 @@ This is the fastest option and the one to use if you only pick one.
 3. In the app, tap the plus button and subscribe to that exact topic name.
 4. In the app's settings for that topic, allow notifications. On iPhone also allow them in Settings, then Notifications, then ntfy.
 
-Anyone who knows a topic name can read it and post to it, so use a long random name and keep it to yourself. To alert a second person, have them subscribe to the same topic in their own ntfy app.
+Anyone who knows a topic name can read it and post to it, so use a long random name and keep it to yourself.
+
+To alert someone who only wants to hear about restocks, use a stock-only topic. Setup offers to make one, or add it to `config.json` yourself as `"ntfy_stock_only_topics": ["a-long-random-name"]`. That topic gets the "in stock" alerts and none of the warnings, deal threads or daily summaries. Give that name to the other person and keep your main topic for yourself.
 
 Tapping an alert opens the store page.
 

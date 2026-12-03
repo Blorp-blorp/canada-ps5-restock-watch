@@ -113,6 +113,7 @@
   "london_drugs_postal_code": "",
   "alerts": {
     "ntfy_topic": "",
+    "ntfy_stock_only_topics": [],
     "imessage_to": [],
     "email": {
       "to": [],

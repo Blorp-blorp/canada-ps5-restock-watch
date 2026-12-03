@@ -441,6 +441,14 @@ class Plumbing(unittest.TestCase):
         finally:
             notify.SENDERS.update(original)
 
+    def test_stock_only_topic_gets_stock_alerts_and_nothing_else(self):
+        settings = {"ntfy_topic": "mine", "ntfy_stock_only_topics": ["friend"]}
+        self.assertEqual(notify.ntfy_topics(settings, {"kind": "stock"}), ["mine", "friend"])
+        for kind in ("warning", "ok", "summary", "deal"):
+            self.assertEqual(notify.ntfy_topics(settings, {"kind": kind}), ["mine"])
+        self.assertEqual(notify.ntfy_topics({"ntfy_stock_only_topics": "friend"}, {"kind": "warning"}), [])
+        self.assertEqual(notify.channels({"ntfy_stock_only_topics": ["friend"]}), ["ntfy"])
+
     def test_example_config_is_usable(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "config.example.json")) as f:

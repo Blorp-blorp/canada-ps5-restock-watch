@@ -32,14 +32,32 @@ def as_text(alert: dict) -> str:
     return "\n".join(part for part in (alert["title"], alert.get("body", ""), alert.get("url", "")) if part)
 
 
+def ntfy_topics(settings: dict, alert: dict) -> List[str]:
+    """Where a push goes. The main topic gets everything. A stock-only topic gets "in stock"
+    alerts and nothing else, for people who do not need the warnings and summaries."""
+    extra = settings.get("ntfy_stock_only_topics") or []
+    extra = [extra] if isinstance(extra, str) else list(extra)
+    topics = [settings["ntfy_topic"]] if settings.get("ntfy_topic") else []
+    if alert.get("kind") == "stock":
+        topics += [t for t in extra if t and t not in topics]
+    return topics
+
+
 def send_ntfy(settings: dict, alert: dict) -> None:
-    payload = {"topic": settings["ntfy_topic"], "title": alert["title"], "message": alert.get("body") or alert["title"],
-               "priority": NTFY_PRIORITY.get(alert.get("priority"), 3)}
-    if alert.get("url"):
-        payload["click"] = alert["url"]
-    request = urllib.request.Request(settings.get("ntfy_server") or "https://ntfy.sh",
-                                     data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    urllib.request.urlopen(request, timeout=15).read()
+    errors = []
+    for topic in ntfy_topics(settings, alert):
+        payload = {"topic": topic, "title": alert["title"], "message": alert.get("body") or alert["title"],
+                   "priority": NTFY_PRIORITY.get(alert.get("priority"), 3)}
+        if alert.get("url"):
+            payload["click"] = alert["url"]
+        request = urllib.request.Request(settings.get("ntfy_server") or "https://ntfy.sh",
+                                         data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(request, timeout=15).read()
+        except Exception as error:  # noqa: BLE001 - still try the other topics
+            errors.append(f"{type(error).__name__}: {error}")
+    if errors:
+        raise RuntimeError("; ".join(errors)[:180])
 
 
 def send_imessage(settings: dict, alert: dict) -> None:
@@ -69,7 +87,7 @@ def channels(settings: dict) -> List[str]:
     settings = settings or {}
     mail = settings.get("email") or {}
     return [name for name, on in (
-        ("ntfy", bool(settings.get("ntfy_topic"))),
+        ("ntfy", bool(settings.get("ntfy_topic") or settings.get("ntfy_stock_only_topics"))),
         ("imessage", bool(settings.get("imessage_to"))),
         ("email", bool(mail.get("to") and mail.get("username") and mail.get("password"))),
     ) if on]
