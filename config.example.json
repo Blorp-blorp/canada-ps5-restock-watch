@@ -1,0 +1,121 @@
+{
+  "_readme": "Copy this file to config.json (python3 watch.py setup does it for you) and edit the copy. config.json is yours and is not published. Add a page by adding its address to 'pages'; the store is recognised from the address. 'name' should say the model (Digital, Pro) and 'bundle' if it is one, because that is how a page you add is matched to what you want. Listing pages (a Best Buy category, a Walmart search) need no model in the name: each product on them is judged by its own name.",
+  "pages": [
+    {
+      "name": "Best Buy PS5 consoles (Best Buy only)",
+      "url": "https://www.bestbuy.ca/en-ca/category/ps5-consoles/17583383?path=category%253AVideo%2BGames%253Bcategory%253APlayStation%253Bcategory%253APlayStation%2B5%253Bcategory%253APS5%2BConsoles%253Bsoldandshippedby0enrchstring%253ABest%2BBuy"
+    },
+    {
+      "name": "PS5 Slim Disc (Best Buy)",
+      "url": "https://www.bestbuy.ca/en-ca/product/playstation-5-slim-1tb-console/19446111"
+    },
+    {
+      "name": "PS5 Slim Digital (Best Buy)",
+      "url": "https://www.bestbuy.ca/en-ca/product/playstation-5-slim-digital-edition-825gb-console/19446112"
+    },
+    {
+      "name": "PS5 Pro (Best Buy)",
+      "url": "https://www.bestbuy.ca/en-ca/product/playstation-5-pro-console/19492009"
+    },
+    {
+      "name": "Walmart PS5 consoles (sold by Walmart)",
+      "url": "https://www.walmart.ca/en/shop/ps5-consoles/2351952797394?facet=pgls_mp_seller_name%3AWalmart"
+    },
+    {
+      "name": "PS5 Pro (Walmart)",
+      "url": "https://www.walmart.ca/en/ip/6000208547598"
+    },
+    {
+      "name": "PS5 Digital (Staples)",
+      "url": "https://www.staples.ca/products/3140351-en-sony-playstation-5-digital-edition-console"
+    },
+    {
+      "name": "PS5 Slim Disc (Staples)",
+      "url": "https://www.staples.ca/products/3140352-en-sony-playstation-5-slim-console"
+    },
+    {
+      "name": "PS5 Digital Slim (EB Games)",
+      "url": "https://www.ebgames.ca/shop/playstation-5-digital-edition-slim-120914?attribute_values=1"
+    },
+    {
+      "name": "PS5 Pro (EB Games)",
+      "url": "https://www.ebgames.ca/shop/playstation-5-pro-console-108371?attribute_values=1"
+    },
+    {
+      "name": "PS5 Digital Slim (London Drugs, in store)",
+      "url": "https://www.londondrugs.com/products/sony-playstation-5-digital-edition-slim-1000039669/p/L2533235"
+    },
+    {
+      "name": "PS5 Digital Slim (Visions)",
+      "url": "https://www.visions.ca/playstation-5-digital-edition-model-group-slim-v2-1000049898"
+    },
+    {
+      "name": "PS5 Digital Slim (Canada Computers)",
+      "url": "https://www.canadacomputers.com/en/playstation/247955/sony-playstation-5-slim-console-digital-edition-1000039669-1000049898.html"
+    },
+    {
+      "name": "PS5 Slim Disc (Canada Computers)",
+      "url": "https://www.canadacomputers.com/en/playstation/247956/sony-playstation-5-slim-console-1000039655-1000049888.html"
+    },
+    {
+      "name": "PS5 Pro (Amazon.ca)",
+      "url": "https://www.amazon.ca/dp/B0DGY63Z2H"
+    },
+    {
+      "name": "PS5 Pro, 2nd listing (Amazon.ca)",
+      "url": "https://www.amazon.ca/dp/B0FR94FV8J"
+    },
+    {
+      "name": "PS5 Slim Disc (Amazon.ca)",
+      "url": "https://www.amazon.ca/dp/B0CL7RQRY9"
+    },
+    {
+      "name": "PS5 Slim Digital (Amazon.ca)",
+      "url": "https://www.amazon.ca/dp/B0CL7NKBBL"
+    },
+    {
+      "name": "PS5 Digital 825GB (Amazon.ca)",
+      "url": "https://www.amazon.ca/dp/B0FRGMYJMG"
+    },
+    {
+      "name": "PS5 Disc bundle with 2nd controller (Costco)",
+      "url": "https://www.costco.ca/p/-/playstation-5-ensemble-console-standard-disque-avec-manette-noir-minuit-sans-fil-dualsense/4201007419"
+    },
+    {
+      "name": "PS5 Pro bundle with disc drive (Costco)",
+      "url": "https://www.costco.ca/p/-/playstation-5-pro-console-bundle-with-disc-drive/4201007541"
+    }
+  ],
+  "want": {
+    "models": [
+      "digital",
+      "disc",
+      "pro"
+    ],
+    "bundles": true,
+    "console_only": true,
+    "refurbished": false
+  },
+  "price_ceiling": {
+    "digital": 800,
+    "disc": 870,
+    "pro": 1150,
+    "bundle_extra": 150
+  },
+  "seconds_between_checks": 75,
+  "london_drugs_postal_code": "",
+  "alerts": {
+    "ntfy_topic": "",
+    "imessage_to": [],
+    "email": {
+      "to": [],
+      "username": "",
+      "password": "",
+      "smtp_host": "smtp.gmail.com",
+      "smtp_port": 465
+    }
+  },
+  "deal_feed": {
+    "enabled": true
+  }
+}
