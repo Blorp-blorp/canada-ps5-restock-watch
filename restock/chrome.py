@@ -96,6 +96,11 @@ on run argv
     set frontApp to (path to frontmost application as text)
   end try
   set trail to "start=" & my shortName(frontApp)
+  -- armed: this pass did something that makes Chrome come forward (a new window, a new tab,
+  -- setting a tab's address). Only then is focus handed back. An ordinary pass reloads from
+  -- inside the pages, which never raises Chrome, so if Chrome is in front the person put it there.
+  set armed to false
+  set wid to 0
 
   tell application "Google Chrome"
     set w to missing value
@@ -109,14 +114,18 @@ on run argv
     end if
     if w is missing value then
       set w to make new window
+      set armed to true
+      set wid to (id of w)
       set URL of active tab of w to (item 1 of urls)
-      set trail to trail & my giveBack(frontApp, "newwindow")
+      set trail to trail & my giveBack(frontApp, "newwindow", armed, wid)
     end if
+    set wid to (id of w)
     if (count of tabs of w) < (count of urls) then
+      set armed to true
       repeat while (count of tabs of w) < (count of urls)
         tell w to make new tab
       end repeat
-      set trail to trail & my giveBack(frontApp, "newtabs")
+      set trail to trail & my giveBack(frontApp, "newtabs", armed, wid)
     end if
 
     -- Reload from inside the page: setting a tab's URL from AppleScript brings Chrome to the
@@ -135,8 +144,9 @@ on run argv
         end if
       end try
       if not viaPage then
+        set armed to true
         set URL of tab i of w to u
-        set trail to trail & my giveBack(frontApp, "seturl" & i)
+        set trail to trail & my giveBack(frontApp, "seturl" & i, armed, wid)
       end if
     end repeat
 
@@ -144,7 +154,7 @@ on run argv
     repeat while waited < maxWait
       delay 1
       set waited to waited + 1
-      set trail to trail & my giveBack(frontApp, "load" & waited)
+      set trail to trail & my giveBack(frontApp, "load" & waited, armed, wid)
       set busy to false
       repeat with i from 1 to (count of urls)
         if loading of tab i of w then set busy to true
@@ -157,7 +167,7 @@ on run argv
     -- any page that is still half loaded as a problem.
     repeat 8 times
       delay 1
-      set trail to trail & my giveBack(frontApp, "settle")
+      set trail to trail & my giveBack(frontApp, "settle", armed, wid)
     end repeat
 
     if prepJs is not "" then
@@ -173,7 +183,7 @@ on run argv
       if didPrep then
         repeat 8 times
           delay 1
-          set trail to trail & my giveBack(frontApp, "prep")
+          set trail to trail & my giveBack(frontApp, "prep", armed, wid)
         end repeat
       end if
     end if
@@ -191,18 +201,26 @@ on run argv
       set out to out & tabBreak & r
     end repeat
   end tell
-  set lastNote to my giveBack(frontApp, "read")
+  set lastNote to my giveBack(frontApp, "read", armed, wid)
   return out & lastNote
 end run
 
--- If Chrome has come to the front since we started, put the original app back. If the person
--- switched to some other app themselves, leave them there.
-on giveBack(frontApp, stepName)
+-- Put the original app back in front, but only when this pass raised Chrome itself and the
+-- watcher's own window is the one in front.
+on giveBack(frontApp, stepName, armed, wid)
   try
+    if not armed then return ""
     if frontApp is "" then return ""
     set nowApp to (path to frontmost application as text)
     if nowApp is frontApp then return ""
     if nowApp does not contain "Google Chrome" then return ""
+    -- Chrome is in front. If the window in front is not the watcher's, the person is using
+    -- their own Chrome window, so leave them there.
+    set frontWin to 0
+    try
+      tell application "Google Chrome" to set frontWin to (id of window 1)
+    end try
+    if frontWin is not wid then return ""
     activate application frontApp
     return " " & stepName & ">Chrome"
   on error
