@@ -170,8 +170,9 @@ Once a day, at 9 in the morning, you get a short summary by ntfy so you know the
 ## Limits
 
 - It runs only while the Mac is awake and you are logged in. A closed laptop checks nothing. To keep a plugged-in Mac awake, open System Settings, then Battery or Energy, and turn on the option that prevents sleeping when the display is off.
-- Each store is checked about every 75 to 90 seconds. Popular restocks can sell out faster than that.
+- Each store is checked about every 75 to 90 seconds, and Best Buy every 150. Popular restocks can sell out faster than that.
 - The rules that read each page were tuned in December 2026 while every console was sold out. Expect a false alert or a missed one when a store changes its page. Run `python3 watch.py snapshot` and open an issue with what the page showed, after removing your postal code and account name from the file.
+- Best Buy refuses requests when several of its pages reload together. The watcher checks Best Buy every 150 seconds and loads two of its pages each time: the category page, and the three product pages in turn. Change `seconds_between_checks_by_store` and `pages_per_check_by_store` in `config.json` to adjust this for any store.
 - An alert means the page said the console could be added to a cart. Stock can be gone by the time you tap the link.
 - Chrome keeps about 20 tabs open and reloads them all day. Expect some battery and memory use.
 - macOS only. The watcher drives Chrome through AppleScript.
@@ -187,6 +188,8 @@ Once a day, at 9 in the morning, you get a short summary by ntfy so you know the
 **No alerts and no daily summary.** Run `python3 watch.py status`. If the last pass was long ago, run `python3 watch.py install` again.
 
 **I closed the watcher's Chrome window.** It opens a new one on the next pass. You may need to set store locations again if you also cleared Chrome's data.
+
+**Lots of pages fail on a weak connection.** When pages at three or more stores fail in the same pass, the watcher treats it as a poor connection and does not warn about each store. If it lasts 30 minutes you get one message. To pause checks, run `python3 watch.py uninstall`, and run `python3 watch.py install` to resume.
 
 **A page always shows PROBLEM.** Open that tab and look. It is usually a bot check, a location prompt, or a product page that no longer exists.
 

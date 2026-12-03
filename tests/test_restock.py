@@ -292,7 +292,43 @@ class Decisions(unittest.TestCase):
             self.assertEqual(alerts, [])
         self.assertTrue(any(ln.startswith("OFFLINE") for ln in log))
         self.assertEqual(state["stores"], {})
-        self.assertEqual([p.get("fails", 0) for p in state["pages"].values()], [])
+        self.assertEqual([p.get("fails", 0) for p in state["pages"].values()], [0, 0, 0])
+
+    def test_a_weak_connection_does_not_blame_the_stores(self):
+        problem = stores.PageProblem("the page was empty or did not finish loading")
+        cc = {"url": "https://www.canadacomputers.com/4", "name": "PS5 Disc (Canada Computers)"}
+        config = {"pages": [STAPLES, EB, VISIONS, cc], "deal_feed": {"enabled": False}}
+        state, seen = {}, []
+        for i in range(30):   # 40 minutes of passes where three of four stores fail
+            alerts, state, log = run([(STAPLES, problem), (EB, problem), (VISIONS, problem), (cc, [finding(
+                "Canada Computers", cc["name"], cc["url"], False)])], state, config=config, now=T0 + 80 * i)
+            seen += [a["title"] for a in alerts]
+        self.assertTrue(any(ln.startswith("WEAK") for ln in log))
+        self.assertEqual(seen, ["Restock watch has a poor connection"], "one message, not one per store")
+        self.assertEqual(state["stores"]["Staples"].get("fails", 0), 0)
+        self.assertEqual(state["stores"]["Staples"]["next"], T0 + 80 * 29 + 75, "no back-off")
+        alerts, state, _ = run([(STAPLES, [finding(in_stock=False)]), (EB, [finding("EB Games", "x", EB["url"], False)])],
+                               state, config=config, now=T0 + 80 * 31)
+        self.assertEqual([a["title"] for a in alerts], ["Restock watch connection is back"])
+        # A restock seen on a page that did load still alerts during a weak spell.
+        alerts, _, _ = run([(STAPLES, problem), (EB, problem), (VISIONS, problem), (cc, [finding(
+            "Canada Computers", cc["name"], cc["url"], True, 819.99)])], {}, config=config)
+        self.assertEqual([a["kind"] for a in alerts], ["stock"])
+
+    def test_one_store_failing_alone_is_still_reported(self):
+        problem = stores.PageProblem("Amazon: the page is a bot check")
+        amazon = [{"url": f"https://www.amazon.ca/dp/B00000000{i}", "name": f"PS5 Pro {i} (Amazon.ca)"} for i in range(5)]
+        config = {"pages": amazon + [STAPLES], "deal_feed": {"enabled": False}}
+        state, seen = {}, []
+        for i in range(3):
+            alerts, state, _ = run([(e, problem) for e in amazon] + [(STAPLES, [finding(in_stock=False)])],
+                                   state, config=config, now=T0 + 80 * i)
+            seen += [a["title"] for a in alerts]
+        self.assertEqual(seen, ["Restock watch cannot read 5 pages at Amazon"])
+        self.assertGreater(state["stores"]["Amazon"]["fails"], 0)
+        alerts, _, _ = run([(e, [finding("Amazon", e["name"], e["url"], False)]) for e in amazon], state,
+                           config=config, now=T0 + 1000)
+        self.assertEqual([a["title"] for a in alerts], ["Restock watch can read 5 pages at Amazon again"])
 
     def test_pacing_and_back_off(self):
         problem = stores.PageProblem("EB Games: the page is a bot check")
@@ -306,6 +342,22 @@ class Decisions(unittest.TestCase):
         slow = {**CONFIG, "seconds_between_checks_by_store": {"Staples": 300}}
         _, state, _ = run([(STAPLES, [finding(in_stock=False)])], {}, config=slow)
         self.assertEqual(state["stores"]["Staples"]["next"], T0 + 300)
+
+    def test_a_store_can_limit_pages_per_check(self):
+        listing = {"url": "https://www.bestbuy.ca/en-ca/category/ps5/1", "name": "Best Buy PS5 consoles", "every_check": True}
+        products = [{"url": f"https://www.bestbuy.ca/en-ca/product/x/{i}", "name": f"PS5 Pro {i} (Best Buy)"} for i in (1, 2, 3)]
+        config = {"pages": [listing] + products + [STAPLES], "deal_feed": {"enabled": False},
+                  "seconds_between_checks": 0}
+        state, turns = {}, []
+        for i in range(6):
+            due = engine.pages_due(config, state, T0 + i)
+            self.assertEqual(due[0], listing)
+            self.assertIn(STAPLES, due)
+            turns += [e["url"][-1] for e in due if e in products]
+            _, state, _ = run([(e, [finding("x", e["name"], e["url"], False)]) for e in due], state, config=config, now=T0 + i)
+        self.assertEqual(turns, ["1", "2", "3", "1", "2", "3"], "one product page per check, in turn")
+        no_limit = {**config, "pages_per_check_by_store": {"Best Buy": 0}}
+        self.assertEqual(len(engine.pages_due(no_limit, {}, T0)), 5)
 
     def test_chrome_trouble_warns_once(self):
         state, seen = {}, []

@@ -3,7 +3,8 @@
   "pages": [
     {
       "name": "Best Buy PS5 consoles (Best Buy only)",
-      "url": "https://www.bestbuy.ca/en-ca/category/ps5-consoles/17583383?path=category%253AVideo%2BGames%253Bcategory%253APlayStation%253Bcategory%253APlayStation%2B5%253Bcategory%253APS5%2BConsoles%253Bsoldandshippedby0enrchstring%253ABest%2BBuy"
+      "url": "https://www.bestbuy.ca/en-ca/category/ps5-consoles/17583383?path=category%253AVideo%2BGames%253Bcategory%253APlayStation%253Bcategory%253APlayStation%2B5%253Bcategory%253APS5%2BConsoles%253Bsoldandshippedby0enrchstring%253ABest%2BBuy",
+      "every_check": true
     },
     {
       "name": "PS5 Slim Disc (Best Buy)",
@@ -103,6 +104,12 @@
     "bundle_extra": 150
   },
   "seconds_between_checks": 75,
+  "seconds_between_checks_by_store": {
+    "Best Buy": 150
+  },
+  "pages_per_check_by_store": {
+    "Best Buy": 2
+  },
   "london_drugs_postal_code": "",
   "alerts": {
     "ntfy_topic": "",

@@ -15,6 +15,7 @@ DEFAULTS = {
     "price_ceiling": {"digital": 800, "disc": 870, "pro": 1150, "bundle_extra": 150},
     "seconds_between_checks": 75,
     "seconds_between_checks_by_store": {},
+    "pages_per_check_by_store": {"Best Buy": 2},
     "london_drugs_postal_code": "",
     "warn_after_failures": 3,
     "daily_summary_hour": 9,
@@ -50,9 +51,25 @@ def store_name(entry: dict) -> str:
 
 
 def pages_due(config: dict, state: dict, now: float) -> List[dict]:
-    """The configured pages whose store is due for a check (each store has its own pace)."""
+    """The configured pages to load this pass.
+
+    Each store has its own pace. A store can also have a limit on pages per check (Best Buy refuses
+    requests when four of its pages reload together): pages marked "every_check" go first, and the
+    rest take turns, longest-waiting first.
+    """
     next_check = {name: s.get("next", 0) for name, s in (state.get("stores") or {}).items()}
-    return [e for e in config.get("pages", []) if next_check.get(store_name(e), 0) <= now + 5]
+    due = [e for e in config.get("pages", []) if next_check.get(store_name(e), 0) <= now + 5]
+    limits = {**DEFAULTS["pages_per_check_by_store"], **(config.get("pages_per_check_by_store") or {})}
+    seen = state.get("pages") or {}
+    keep = set()
+    for name in {store_name(e) for e in due}:
+        mine = [e for e in due if store_name(e) == name]
+        limit = int(limits.get(name) or 0)
+        if limit and len(mine) > limit:
+            mine.sort(key=lambda e: (not e.get("every_check"), (seen.get(e["url"]) or {}).get("last_try", 0)))
+            mine = mine[:limit]
+        keep.update(e["url"] for e in mine)
+    return [e for e in due if e["url"] in keep]
 
 
 def wanted(config: dict, name: str, model: Optional[str] = None, bundle: Optional[bool] = None) -> bool:
@@ -95,6 +112,12 @@ def verdict(config: dict, entry: dict, f: stores.Finding) -> Tuple[bool, str]:
     return True, "buyable"
 
 
+WEAK_MIN_PAGES = 3            # at least this many pages failed in the pass,
+WEAK_MIN_STORES = 3           # at this many different stores,
+WEAK_SHARE = 0.3              # and they are at least this share of the pages tried
+WEAK_WARN_AFTER_SECONDS = 1800
+
+
 def _price_text(f: stores.Finding) -> str:
     return f"${f.price:,.2f}" if f.price is not None else "price not shown"
 
@@ -116,6 +139,8 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
     store_state: Dict[str, dict] = {n: dict(v) for n, v in (state.get("stores") or {}).items()}
     warn_after = int(setting(config, "warn_after_failures"))
 
+    for entry, _ in results:
+        pages.setdefault(entry["url"], {})["last_try"] = now
     failed = [(e, r) for e, r in results if isinstance(r, Exception)]
     read_ok = [(e, r) for e, r in results if not isinstance(r, Exception)]
     # No internet (waking from sleep, Wi-Fi down): every page fails in the same pass. That is not the
@@ -123,6 +148,30 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
     offline = len(failed) >= 3 and not read_ok
     if offline:
         log.append(f"OFFLINE  all {len(failed)} pages failed at once; treating it as no internet. Retrying next pass.")
+    # A weak connection (tethering, poor signal): some pages load and others do not. When the failures
+    # are spread over several stores in one pass, the network is the likely cause, so they are not
+    # counted against the stores either. One store failing alone is still that store's problem.
+    failed_stores = {store_name(e) for e, _ in failed}
+    weak = (not offline and len(failed) >= WEAK_MIN_PAGES and len(failed_stores) >= WEAK_MIN_STORES
+            and len(failed) >= WEAK_SHARE * len(results))
+    if weak:
+        log.append(f"WEAK     {len(failed)} of {len(results)} pages failed across {len(failed_stores)} stores; "
+                   "treating it as a poor connection.")
+    # One message if it lasts, in case several stores really have started blocking at once.
+    trouble = dict(state.get("network") or {})
+    if weak or offline:
+        trouble.setdefault("since", now)
+        if weak and not trouble.get("warned") and now - trouble["since"] >= WEAK_WARN_AFTER_SECONDS:
+            trouble["warned"] = True
+            alerts.append({"kind": "warning", "priority": "normal", "url": "",
+                           "title": "Restock watch has a poor connection",
+                           "body": f"Many pages have failed to load for {int((now - trouble['since']) // 60)} minutes. "
+                                   "Checks continue, and restocks may be missed until the connection improves."})
+    elif results:
+        if trouble.get("warned"):
+            alerts.append({"kind": "ok", "priority": "low", "url": "", "title": "Restock watch connection is back",
+                           "body": "Pages are loading normally again."})
+        trouble = {}
 
     # --- Chrome itself ---------------------------------------------------------------------------
     chrome = dict(state.get("chrome") or {})
@@ -142,14 +191,14 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
     # --- What each page showed -------------------------------------------------------------------
     stock_alerts: List[dict] = []
     seen_keys = set()
+    recovered: Dict[str, List[dict]] = {}     # store name -> pages that read again after a warning
+    newly_failing: Dict[str, List[Tuple[dict, str, int]]] = {}
     # A product page is read more carefully than a listing row, so it wins when both show the product.
     direct = {f.key for _, findings in read_ok for f in findings if not f.listed}
     for entry, findings in read_ok:
         page = pages.setdefault(entry["url"], {})
         if page.get("warned"):
-            alerts.append({"kind": "ok", "priority": "low",
-                           "title": f"Restock watch can read {entry.get('name') or store_name(entry)} again",
-                           "body": "That page is being checked again.", "url": entry["url"]})
+            recovered.setdefault(store_name(entry), []).append(entry)
         page.update({"fails": 0, "warned": False, "last_ok": now})
         for f in findings:
             if f.key in seen_keys or (f.listed and f.key in direct):
@@ -170,16 +219,30 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
 
     if not offline:
         for entry, error in failed:
-            page = pages.setdefault(entry["url"], {})
-            page["fails"] = page.get("fails", 0) + 1
             label = entry.get("name") or store_name(entry)
             log.append(f"PROBLEM  {label}: {error}")
+            if weak:
+                continue
+            page = pages.setdefault(entry["url"], {})
+            page["fails"] = page.get("fails", 0) + 1
             if page["fails"] >= warn_after and not page.get("warned"):
                 page["warned"] = True
-                alerts.append({"kind": "warning", "priority": "normal", "url": entry["url"],
-                               "title": f"Restock watch cannot read {label}",
-                               "body": f"{page['fails']} checks in a row failed: {str(error)[:160]}\n"
-                                       "A restock on that page would be missed until it recovers."})
+                newly_failing.setdefault(store_name(entry), []).append((entry, str(error), page["fails"]))
+
+    # One message per store, however many of its pages are affected.
+    for name, items in newly_failing.items():
+        entry, error, fails = items[0]
+        label = (entry.get("name") or name) if len(items) == 1 else f"{len(items)} pages at {name}"
+        which = "that page" if len(items) == 1 else "those pages"
+        alerts.append({"kind": "warning", "priority": "normal", "url": entry["url"],
+                       "title": f"Restock watch cannot read {label}",
+                       "body": f"{fails} checks in a row failed: {error[:160]}\n"
+                               f"A restock on {which} would be missed until it recovers."})
+    for name, entries in recovered.items():
+        label = (entries[0].get("name") or name) if len(entries) == 1 else f"{len(entries)} pages at {name}"
+        alerts.append({"kind": "ok", "priority": "low", "url": entries[0]["url"],
+                       "title": f"Restock watch can read {label} again",
+                       "body": "Checks there have resumed."})
 
     # A page that failed (or was not due) keeps what it had, so a hiccup does not cause a repeat alert.
     checked_ok_urls = {e["url"] for e, _ in read_ok}
@@ -211,6 +274,8 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
             base = float(per_store.get(name, base_default))
             if any(oks):
                 s.update({"fails": 0, "next": now + base, "last_ok": now, "ok": s.get("ok", 0) + 1})
+            elif weak:
+                s["next"] = now + base
             else:
                 s["fails"] = s.get("fails", 0) + 1
                 s["failed"] = s.get("failed", 0) + 1
@@ -245,7 +310,7 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
         alerts.append({"kind": "summary", "priority": "low", "title": "Restock watch is running", "body": body, "url": ""})
         counts, summary_day = {"passes": 0, "since": day}, day
 
-    new_state = {"live": live, "pages": pages, "stores": store_state, "chrome": chrome, "feed": feed_state,
+    new_state = {"live": live, "pages": pages, "stores": store_state, "chrome": chrome, "feed": feed_state, "network": trouble,
                  "counts": counts, "summary_day": summary_day, "last_pass": now,
                  "timings": timings or state.get("timings") or {}}
     return alerts, new_state, log
