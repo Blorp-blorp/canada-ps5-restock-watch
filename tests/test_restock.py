@@ -416,6 +416,14 @@ class Plumbing(unittest.TestCase):
             chrome.load(["https://x.test/it's"], "/tmp/unused")
         self.assertNotIn("\n", chrome.READ_PAGE_JS)
 
+    def test_every_page_keeps_its_own_tab(self):
+        every = ["https://a.test/1", "https://b.test/2", "https://c.test/3", "https://d.test/4"]
+        self.assertEqual(chrome.plan(every[1:3], every), (every, "0110"))
+        self.assertEqual(chrome.plan(every, every), (every, "1111"))
+        self.assertEqual(chrome.plan(every[:2]), (every[:2], "11"), "no full list given: the pages are the tabs")
+        slots, mask = chrome.plan(["https://new.test/9", every[0]], every)
+        self.assertEqual((slots[-1], mask), ("https://new.test/9", "10001"), "an unlisted page goes on the end")
+
     def test_feed_parsing(self):
         atom = ('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>t1</id><title>[Staples] PS5 in stock</title>'
                 '<link href="https://forums.example/t1"/></entry></feed>')

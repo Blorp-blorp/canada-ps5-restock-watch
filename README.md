@@ -71,6 +71,8 @@ Nothing else is installed. The project uses only what ships with Python.
 
    macOS may ask one more time whether python3 may control Google Chrome. Choose Allow.
 
+Each page has its own tab, in the order of the `pages` list. A store that is being checked less often keeps its tab and is reloaded when its turn comes.
+
 Leave the Chrome window it opened alone. You can minimize it or move it to another desktop. Use a different Chrome window, or a different browser, for your own browsing.
 
 ## Alerts

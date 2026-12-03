@@ -102,7 +102,8 @@ def run_pass(config, dry_run=False, verbose=True, everything=False):
         started = time.monotonic()
         try:
             raw_pages, trail = chrome.load([e["url"] for e in entries], STATE_DIR,
-                                           postal_code=engine.setting(config, "london_drugs_postal_code"))
+                                           postal_code=engine.setting(config, "london_drugs_postal_code"),
+                                           all_urls=[e["url"] for e in config.get("pages", [])])
         except chrome.ChromeError as error:
             chrome_error = str(error)
         timings["chrome"] = round(time.monotonic() - started, 1)

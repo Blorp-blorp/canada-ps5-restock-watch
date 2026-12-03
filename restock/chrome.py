@@ -15,7 +15,7 @@ macOS also asks once whether this program may control Google Chrome.
 import json
 import os
 import subprocess
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 TAB_BREAK = "<<<RESTOCK-WATCH-TAB>>>"
 HEAD_BREAK = "|||"
@@ -79,14 +79,17 @@ _LONDON_DRUGS_PREP = """
 LONDON_DRUGS_PREP_JS = " ".join(line.strip() for line in _LONDON_DRUGS_PREP.strip().splitlines())
 
 # argv: window id (0 = none yet), max seconds to wait for loading, the read script,
-# the London Drugs prep script ("" for none), then one URL per tab.
+# the London Drugs prep script ("" for none), which tabs to reload this pass (one "1" or "0"
+# per tab), then one URL per tab. Every configured page keeps its own tab, in the order of the
+# config, so the window always looks the same. A tab that is not due this pass is left alone.
 APPLESCRIPT = '''
 on run argv
   set winId to (item 1 of argv) as integer
   set maxWait to (item 2 of argv) as integer
   set readJs to item 3 of argv
   set prepJs to item 4 of argv
-  set urls to items 5 thru -1 of argv
+  set due to item 5 of argv
+  set urls to items 6 thru -1 of argv
   set tabBreak to linefeed & "''' + TAB_BREAK + '''" & linefeed
 
   -- Whoever is in front when we start stays in front. After each step we check which app is in
@@ -132,6 +135,7 @@ on run argv
     -- front, running JavaScript in the tab does not. Setting the URL is the fallback for a tab
     -- JavaScript cannot run in (a new tab, an error page) or one that is on a different page.
     repeat with i from 1 to (count of urls)
+     if (character i of due) is "1" then
       set u to (item i of urls)
       set viaPage to false
       try
@@ -148,6 +152,7 @@ on run argv
         set URL of tab i of w to u
         set trail to trail & my giveBack(frontApp, "seturl" & i, armed, wid)
       end if
+     end if
     end repeat
 
     set waited to 0
@@ -157,7 +162,9 @@ on run argv
       set trail to trail & my giveBack(frontApp, "load" & waited, armed, wid)
       set busy to false
       repeat with i from 1 to (count of urls)
-        if loading of tab i of w then set busy to true
+        if (character i of due) is "1" then
+          if loading of tab i of w then set busy to true
+        end if
       end repeat
       if not busy and waited > 3 then exit repeat
     end repeat
@@ -173,7 +180,7 @@ on run argv
     if prepJs is not "" then
       set didPrep to false
       repeat with i from 1 to (count of urls)
-        if (item i of urls) contains "londondrugs.com" then
+        if (character i of due) is "1" and (item i of urls) contains "londondrugs.com" then
           try
             execute tab i of w javascript prepJs
             set didPrep to true
@@ -190,6 +197,7 @@ on run argv
 
     set out to ((id of w) as text) & "''' + HEAD_BREAK + '''" & trail
     repeat with i from 1 to (count of urls)
+     if (character i of due) is "1" then
       try
         with timeout of 8 seconds
           set r to (execute tab i of w javascript readJs)
@@ -199,6 +207,7 @@ on run argv
         set r to "ERROR " & errMsg
       end try
       set out to out & tabBreak & r
+     end if
     end repeat
   end tell
   set lastNote to my giveBack(frontApp, "read", armed, wid)
@@ -272,15 +281,27 @@ def parse_reply(stdout: str, expected: int) -> Tuple[int, str, List[object]]:
     return window_id, trail.strip(), pages[:expected]
 
 
-def load(urls: List[str], state_dir: str, postal_code: str = "", max_wait: int = 20) -> Tuple[List[object], str]:
-    """Load every URL in the watcher's Chrome window.
+def plan(urls: List[str], all_urls: Optional[List[str]] = None) -> Tuple[List[str], str]:
+    """(the URL for each tab, a '1' or '0' per tab saying whether to reload it this pass)."""
+    slots = list(dict.fromkeys(all_urls)) if all_urls else []
+    slots += [u for u in dict.fromkeys(urls) if u not in slots]
+    wanted = set(urls)
+    return slots, "".join("1" if u in wanted else "0" for u in slots)
 
-    Returns (one page dict or Exception per URL, focus trail). Remembers the window between passes
-    in state_dir. Raises ChromeError if Chrome cannot be driven at all.
+
+def load(urls: List[str], state_dir: str, postal_code: str = "", max_wait: int = 20,
+         all_urls: Optional[List[str]] = None) -> Tuple[List[object], str]:
+    """Reload the given URLs in the watcher's Chrome window and read them.
+
+    all_urls is every configured page, in config order: each one owns the tab at its position, so
+    the window keeps the same layout whichever pages are due. urls are the ones to reload now.
+    Returns (one page dict or Exception per URL in urls, focus trail). Remembers the window between
+    passes in state_dir. Raises ChromeError if Chrome cannot be driven at all.
     """
     if not urls:
         return [], ""
-    for u in urls:
+    slots, mask = plan(urls, all_urls)
+    for u in slots:
         if "'" in u or "\\" in u or not u.startswith("http"):
             raise ChromeError("this address cannot be loaded safely: " + u[:80])
     os.makedirs(state_dir, exist_ok=True)
@@ -293,7 +314,7 @@ def load(urls: List[str], state_dir: str, postal_code: str = "", max_wait: int =
     prep = LONDON_DRUGS_PREP_JS.replace("POSTAL", json.dumps(postal_code)) if postal_code else ""
     try:
         res = subprocess.run(
-            ["/usr/bin/osascript", "-e", APPLESCRIPT, str(window_id), str(max_wait), READ_PAGE_JS, prep, *urls],
+            ["/usr/bin/osascript", "-e", APPLESCRIPT, str(window_id), str(max_wait), READ_PAGE_JS, prep, mask, *slots],
             capture_output=True, text=True, timeout=max_wait + 160)
     except FileNotFoundError:
         raise ChromeError("osascript was not found. This program needs macOS.")
@@ -304,7 +325,10 @@ def load(urls: List[str], state_dir: str, postal_code: str = "", max_wait: int =
         if "Apple Events" in err or "JavaScript" in err:
             err += "  " + SETUP_HINT
         raise ChromeError(err[:400] or "osascript failed")
-    window_id, trail, pages = parse_reply(res.stdout, len(urls))
+    in_tab_order = [u for u, bit in zip(slots, mask) if bit == "1"]
+    window_id, trail, replies = parse_reply(res.stdout, len(in_tab_order))
+    by_url = dict(zip(in_tab_order, replies))
+    pages = [by_url.get(u, ChromeError("no reply for this tab")) for u in urls]
     with open(id_file, "w") as f:
         f.write(str(window_id))
     return pages, trail
