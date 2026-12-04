@@ -108,6 +108,8 @@ def run_pass(config, dry_run=False, verbose=True, everything=False):
             chrome_error = str(error)
         timings["chrome"] = round(time.monotonic() - started, 1)
         for entry, page in zip(entries, raw_pages):
+            if entry.get("look_only"):
+                continue  # loaded and saved in last-pages.json for study, never judged or alerted on
             if isinstance(page, Exception):
                 results.append((entry, page))
                 continue

@@ -36,7 +36,7 @@ JSON.stringify({
     .filter(b => b[0].length > 1).slice(0, 400),
   links: [...document.querySelectorAll('a[href]')]
     .map(a => [a.href, (a.innerText || a.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ').slice(0, 160)])
-    .filter(l => l[1].length > 3 && /\\/product\\/|\\/ip\\/|\\/p\\/|\\/dp\\/|\\/products\\//.test(l[0]))
+    .filter(l => l[1].length > 3 && /\\/product\\/|\\/ip\\/|\\/p\\/|\\/dp\\/|\\/products\\/|-\\d{9,}([?#]|$)|\\/shop\\/[a-z0-9-]+-\\d+/.test(l[0]))
     .slice(0, 200),
   amazon: {
     cart: !!document.querySelector('#add-to-cart-button:not([disabled]),#buy-now-button:not([disabled])'),

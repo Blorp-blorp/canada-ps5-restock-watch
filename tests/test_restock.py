@@ -165,6 +165,26 @@ class Readers(unittest.TestCase):
         self.assertFalse(self.one(cc, page("$749.99\nSold out online\nSold Out at All Locations", [("Pickup", True)])).in_stock)
         self.assertTrue(self.one(cc, page("$749.99\nAvailable online", [("Add to Cart", True)])).in_stock)
 
+    def test_visions_search_page(self):
+        url = "https://www.visions.ca/catalogsearch/result?q=PlayStation%205"
+        text = ("Search results for: 'PlayStation 5'\n1-4out of4results found\nSORT BY\nRelevance\n"
+                "Pulse Wireless Headset PlayStation5 - Midnight Black (1000053474)\n$139.99\nIn Stock\nFree Shipping\n"
+                "PlayStation 5 Slim Digital Edition 825GB Console (1000049898)\n$749.99\nFree Shipping\n"
+                "PlayStation 5 Pro Console (1000050805)\n$1,099.99\n{pro}Free Shipping\n1\nFREE Shipping On Orders Over $35*")
+        links = [("https://www.visions.ca/playstation-5-pro-console-1000050805", "PlayStation 5 Pro Console (1000050805)")]
+        sold = stores.read(page(text.format(pro=""), links=links, title="Search results for: 'PlayStation 5' | Visions"), entry(url))
+        self.assertEqual([(f.name, f.in_stock, f.price) for f in sold],
+                         [("Pulse Wireless Headset PlayStation5 - Midnight Black", True, 139.99),
+                          ("PlayStation 5 Slim Digital Edition 825GB Console", False, 749.99),
+                          ("PlayStation 5 Pro Console", False, 1099.99)])
+        self.assertEqual(sold[2].url, "https://www.visions.ca/playstation-5-pro-console-1000050805")
+        self.assertTrue(sold[1].url.endswith("#1000049898"), "no link found: the search page itself, marked with the number")
+        self.assertFalse(engine.verdict(CONFIG, entry(url), sold[0])[0], "the headset is in stock but is not a console")
+        live = stores.read(page(text.format(pro="In Stock\n"), links=links), entry(url))
+        self.assertEqual(engine.verdict(CONFIG, entry(url), live[2]), (True, "buyable"))
+        with self.assertRaises(stores.PageProblem):
+            stores.read(page("Search results for: 'PlayStation 5'"), entry(url))
+
     LD_PICKER = ("Select Store\nFind a Store Near You\nSEARCH STORES\n3 Stores Nearby\nAvailable for pickup today\n"
                  "Harbour Centre\n~ 2.19 km\n100 Example Street\n(250) 555-0100\nMore Info\nDirections\n{a}\nIn-Store Pickup\nSet Store\n"
                  "Hillside\n~ 4.84 km\n200 Example Road\nMore Info\nDirections\n{b}\nIn-Store Pickup\nSet Store\n"

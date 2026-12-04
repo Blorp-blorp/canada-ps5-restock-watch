@@ -35,6 +35,10 @@
       "url": "https://www.staples.ca/products/3140352-en-sony-playstation-5-slim-console"
     },
     {
+      "name": "PS5 Pro (Staples)",
+      "url": "https://www.staples.ca/products/3103551-en-sony-playstation-5-pro-console"
+    },
+    {
       "name": "PS5 Digital Slim (EB Games)",
       "url": "https://www.ebgames.ca/shop/playstation-5-digital-edition-slim-120914?attribute_values=1"
     },
@@ -47,8 +51,16 @@
       "url": "https://www.londondrugs.com/products/sony-playstation-5-digital-edition-slim-1000039669/p/L2533235"
     },
     {
-      "name": "PS5 Digital Slim (Visions)",
-      "url": "https://www.visions.ca/playstation-5-digital-edition-model-group-slim-v2-1000049898"
+      "name": "PS5 Slim Disc (London Drugs, in store)",
+      "url": "https://www.londondrugs.com/products/sony-playstation-5-slim-1000039655/p/L2580657"
+    },
+    {
+      "name": "PS5 Pro (London Drugs, in store)",
+      "url": "https://www.londondrugs.com/products/sony-playstation-5-pro-1000046547/p/L2798879"
+    },
+    {
+      "name": "Visions PS5 consoles (search page)",
+      "url": "https://www.visions.ca/catalogsearch/result?q=PlayStation%205&categories_without_path=Gaming%20PCs"
     },
     {
       "name": "PS5 Digital Slim (Canada Computers)",
@@ -57,6 +69,10 @@
     {
       "name": "PS5 Slim Disc (Canada Computers)",
       "url": "https://www.canadacomputers.com/en/playstation/247956/sony-playstation-5-slim-console-1000039655-1000049888.html"
+    },
+    {
+      "name": "PS5 Pro (Canada Computers)",
+      "url": "https://www.canadacomputers.com/en/playstation/263621/sony-playstation-5-pro-digital-edition-1000046547-1000050805.html"
     },
     {
       "name": "PS5 Pro (Amazon.ca)",

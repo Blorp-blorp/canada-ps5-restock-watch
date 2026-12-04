@@ -407,9 +407,38 @@ def read_londondrugs(page: dict, entry: dict) -> List[Finding]:
     raise PageProblem("London Drugs: no store is set in Chrome and the nearby-store list did not load")
 
 
+def _visions_listing(page: dict, entry: dict) -> List[Finding]:
+    """A Visions search or category page. Seen 3 Dec 2026: each product is a line ending in its
+    ten-digit number in brackets, then its price, then a line 'In Stock' only when it can be
+    bought. Sold-out products show no stock line at all, so 'In Stock' is required."""
+    lines = lines_of(page)
+    if not any("results found" in ln.lower() for ln in lines):
+        raise PageProblem("Visions: the search results had not loaded")
+    links = {}
+    for href, _ in page.get("links") or []:
+        m = re.search(r"-(\d{9,})(?:[?#]|$)", href)
+        if m:
+            links.setdefault(m.group(1), href.split("?")[0])
+    starts = [(i, m) for i, m in ((i, re.match(r"^(.{8,}?)\s*\((\d{9,})\)$", ln)) for i, ln in enumerate(lines)) if m]
+    out = []
+    for n, (i, m) in enumerate(starts):
+        end = starts[n + 1][0] if n + 1 < len(starts) else len(lines)
+        block = lines[i + 1:min(end, i + 6)]
+        in_stock = any(ln.lower().startswith("in stock") for ln in block)
+        out.append(Finding("Visions", m.group(1).strip(), links.get(m.group(2)) or f"{entry['url']}#{m.group(2)}",
+                           in_stock=in_stock, price=money(next((ln for ln in block if ln.startswith("$")), None)),
+                           notes=["listing says in stock" if in_stock else "listing shows no in-stock line"],
+                           listed=True))
+    if not out:
+        raise PageProblem("Visions: the search results showed no products")
+    return out
+
+
 def read_visions(page: dict, entry: dict) -> List[Finding]:
     """Visions Electronics product page. Sold out (2 Dec 2026): 'Online Availability: Out of stock'."""
     low = check_loaded(page, "Visions")
+    if "/catalogsearch/" in entry["url"] or "search results for" in (page.get("title") or "").lower():
+        return _visions_listing(page, entry)
     sold_out = "online availability: out of stock" in low
     cart = any(on for _, on in buy_buttons(page))
     return [_finding("Visions", entry, page, cart and not sold_out,

@@ -12,11 +12,11 @@ It does not buy anything. It tells you a console is in stock and gives you the l
 | Walmart | PS5 console category, plus the Pro product page |
 | Amazon.ca | Five console and bundle listings |
 | Costco | Two bundle pages |
-| Staples | Digital and Disc |
-| EB Games | Digital and Pro |
-| London Drugs | Digital, checked at every store near your postal code |
-| Visions | Digital |
-| Canada Computers | Two console pages |
+| Staples | Digital, Disc and Pro |
+| EB Games | Digital and Pro. The Disc console had no public page when this list was made |
+| London Drugs | Digital, Disc and Pro, checked at every store near your postal code |
+| Visions | Search page listing the Digital, Disc and Pro consoles |
+| Canada Computers | Digital, Disc and Pro |
 
 It also reads the RedFlagDeals hot deals feed every few minutes and alerts on new threads that mention a PS5 console.
 
@@ -178,7 +178,7 @@ Once a day, at 9 in the morning, you get a short summary by ntfy so you know the
 - The rules that read each page were tuned in December 2026 while every console was sold out. Expect a false alert or a missed one when a store changes its page. Run `python3 watch.py snapshot` and open an issue with what the page showed, after removing your postal code and account name from the file.
 - Best Buy refuses requests when several of its pages reload together. The watcher checks Best Buy every 150 seconds and loads two of its pages each time: the category page, and the three product pages in turn. Change `seconds_between_checks_by_store` and `pages_per_check_by_store` in `config.json` to adjust this for any store.
 - An alert means the page said the console could be added to a cart. Stock can be gone by the time you tap the link.
-- Chrome keeps about 20 tabs open and reloads them all day. Expect some battery and memory use.
+- Chrome keeps about 25 tabs open and reloads them all day. Expect some battery and memory use.
 - macOS only. The watcher drives Chrome through AppleScript.
 
 ## Troubleshooting
