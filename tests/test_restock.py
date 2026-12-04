@@ -17,7 +17,7 @@ FILLER = "PlayStation 5 console. " * 12   # real pages are long; readers treat v
 
 
 def page(text="", buttons=(), structured=(), links=(), title="PS5", amazon=None):
-    return {"url": "https://example.test/p", "title": title, "text": FILLER + "\n" + text,
+    return {"url": "", "title": title, "text": FILLER + "\n" + text,
             "buttons": [list(b) for b in buttons], "structured": [json.dumps(s) for s in structured],
             "links": [list(link) for link in links], "amazon": amazon or {}}
 
@@ -46,6 +46,14 @@ class Readers(unittest.TestCase):
             stores.read(page("Please verify you are human"), entry("https://www.visions.ca/x"))
         with self.assertRaises(stores.PageProblem):
             stores.read({"text": "", "buttons": []}, entry("https://www.ebgames.ca/x"))
+
+    def test_a_tab_on_the_wrong_site_is_a_problem(self):
+        pg = page("$749.99\nIn stock", [("Add to cart", True)])
+        pg["url"] = "https://www.costco.ca/p/-/something/1"
+        with self.assertRaises(stores.PageProblem):
+            stores.read(pg, entry("https://www.ebgames.ca/shop/x-1"))
+        pg["url"] = "https://www.ebgames.ca/shop/x-1?attribute_values=1"
+        self.assertTrue(stores.read(pg, entry("https://www.ebgames.ca/shop/x-1"))[0].in_stock)
 
     def test_half_loaded_pages_are_problems(self):
         # Seen on a first run: names and prices on screen, stock labels not there yet.
@@ -367,7 +375,9 @@ class Decisions(unittest.TestCase):
         listing = {"url": "https://www.bestbuy.ca/en-ca/category/ps5/1", "name": "Best Buy PS5 consoles", "every_check": True}
         products = [{"url": f"https://www.bestbuy.ca/en-ca/product/x/{i}", "name": f"PS5 Pro {i} (Best Buy)"} for i in (1, 2, 3)]
         config = {"pages": [listing] + products + [STAPLES], "deal_feed": {"enabled": False},
-                  "seconds_between_checks": 0}
+                  "seconds_between_checks": 0, "pages_per_check_by_store": {"Best Buy": 2}}
+        only_listing = engine.pages_due({**config, "pages_per_check_by_store": {}}, {}, T0)
+        self.assertEqual(only_listing, [listing, STAPLES], "by default Best Buy loads its category page alone")
         state, turns = {}, []
         for i in range(6):
             due = engine.pages_due(config, state, T0 + i)

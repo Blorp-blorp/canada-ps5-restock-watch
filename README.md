@@ -174,9 +174,9 @@ Once a day, at 9 in the morning, you get a short summary by ntfy so you know the
 ## Limits
 
 - It runs only while the Mac is awake and you are logged in. A closed laptop checks nothing. To keep a plugged-in Mac awake, open System Settings, then Battery or Energy, and turn on the option that prevents sleeping when the display is off.
-- Each store is checked about every 75 to 90 seconds, and Best Buy every 150. Popular restocks can sell out faster than that.
+- Each store is checked about every 75 to 90 seconds, and Best Buy every 5 minutes. Popular restocks can sell out faster than that.
 - The rules that read each page were tuned in December 2026 while every console was sold out. Expect a false alert or a missed one when a store changes its page. Run `python3 watch.py snapshot` and open an issue with what the page showed, after removing your postal code and account name from the file.
-- Best Buy refuses requests when several of its pages reload together. The watcher checks Best Buy every 150 seconds and loads two of its pages each time: the category page, and the three product pages in turn. Change `seconds_between_checks_by_store` and `pages_per_check_by_store` in `config.json` to adjust this for any store.
+- Best Buy refuses requests from a browser that reloads its pages often. The watcher loads one Best Buy page every 5 minutes: the category page, which shows all three consoles. The three product pages stay in the list but are not loaded unless you raise `pages_per_check_by_store` for Best Buy in `config.json`. If Chrome shows "Access Denied" on bestbuy.ca, delete the bestbuy.ca cookies in Chrome and leave the slower pace in place.
 - An alert means the page said the console could be added to a cart. Stock can be gone by the time you tap the link.
 - Chrome keeps about 25 tabs open and reloads them all day. Expect some battery and memory use.
 - macOS only. The watcher drives Chrome through AppleScript.

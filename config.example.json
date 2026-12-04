@@ -121,10 +121,10 @@
   },
   "seconds_between_checks": 75,
   "seconds_between_checks_by_store": {
-    "Best Buy": 150
+    "Best Buy": 300
   },
   "pages_per_check_by_store": {
-    "Best Buy": 2
+    "Best Buy": 1
   },
   "london_drugs_postal_code": "",
   "alerts": {

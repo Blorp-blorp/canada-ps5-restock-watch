@@ -15,7 +15,7 @@ DEFAULTS = {
     "price_ceiling": {"digital": 800, "disc": 870, "pro": 1150, "bundle_extra": 150},
     "seconds_between_checks": 75,
     "seconds_between_checks_by_store": {},
-    "pages_per_check_by_store": {"Best Buy": 2},
+    "pages_per_check_by_store": {"Best Buy": 1},
     "london_drugs_postal_code": "",
     "warn_after_failures": 3,
     "daily_summary_hour": 9,

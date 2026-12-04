@@ -104,6 +104,7 @@ on run argv
   -- inside the pages, which never raises Chrome, so if Chrome is in front the person put it there.
   set armed to false
   set wid to 0
+  set slow to 0
 
   tell application "Google Chrome"
     set w to missing value
@@ -138,19 +139,39 @@ on run argv
      if (character i of due) is "1" then
       set u to (item i of urls)
       set viaPage to false
+      set cur to ""
       try
         set cur to (URL of tab i of w)
-        if cur starts with "http" then
+      end try
+      -- After the Mac sleeps, Chrome puts background tabs to sleep and they stop answering
+      -- scripts. Once three tabs have failed to answer, stop asking the rest and wake them.
+      if cur starts with "http" and slow < 3 then
+        try
           with timeout of 4 seconds
             execute tab i of w javascript "window.location.replace('" & u & "')"
           end timeout
           set viaPage to true
-        end if
-      end try
+        on error
+          set slow to slow + 1
+        end try
+      end if
       if not viaPage then
         set armed to true
-        set URL of tab i of w to u
-        set trail to trail & my giveBack(frontApp, "seturl" & i, armed, wid)
+        -- A sleeping tab that is already on the right page is reloaded, which is quieter than
+        -- setting its address. Anything else gets its address set.
+        set woke to false
+        try
+          if cur starts with "http" and (my base(cur)) is (my base(u)) then
+            reload tab i of w
+            set woke to true
+          end if
+        end try
+        if woke then
+          set trail to trail & my giveBack(frontApp, "reload" & i, armed, wid)
+        else
+          set URL of tab i of w to u
+          set trail to trail & my giveBack(frontApp, "seturl" & i, armed, wid)
+        end if
       end if
      end if
     end repeat
@@ -236,6 +257,13 @@ on giveBack(frontApp, stepName, armed, wid)
     return ""
   end try
 end giveBack
+
+-- An address without its query string, for comparing where a tab is with where it should be.
+on base(t)
+  set o to (offset of "?" in t)
+  if o is 0 then return t
+  return text 1 thru (o - 1) of t
+end base
 
 on shortName(p)
   try

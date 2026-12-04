@@ -491,5 +491,10 @@ def store_for(url: str) -> Tuple[str, Callable[[dict, dict], List[Finding]]]:
 
 def read(page: dict, entry: dict) -> List[Finding]:
     """Findings for one page. Raises PageProblem when the page cannot be judged."""
-    _, reader = store_for(entry["url"])
+    name, reader = store_for(entry["url"])
+    shown = page.get("url") or ""
+    # A tab can be left on another site (a tab that would not reload, a redirect to somewhere
+    # else). Reading one store's page with another store's rules must never produce a verdict.
+    if shown.startswith("http") and reader is not read_generic and store_for(shown)[1] is not reader:
+        raise PageProblem(f"{name}: the tab was showing a different site ({shown[:60]})")
     return reader(page, entry)
