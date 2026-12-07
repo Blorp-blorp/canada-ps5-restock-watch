@@ -177,6 +177,8 @@ Once a day, at 9 in the morning, you get a short summary by ntfy so you know the
 - Each store is checked about every 75 to 90 seconds, and Best Buy every 5 minutes. Popular restocks can sell out faster than that.
 - The rules that read each page were tuned in December 2026 while every console was sold out. Expect a false alert or a missed one when a store changes its page. Run `python3 watch.py snapshot` and open an issue with what the page showed, after removing your postal code and account name from the file.
 - Best Buy refuses requests from a browser that reloads its pages often. The watcher loads one Best Buy page every 5 minutes: the category page, which shows all three consoles. The three product pages stay in the list but are not loaded unless you raise `pages_per_check_by_store` for Best Buy in `config.json`. If Chrome shows "Access Denied" on bestbuy.ca, delete the bestbuy.ca cookies in Chrome and leave the slower pace in place.
+- Staples alerts arrive one check late. Its page gives no clear wording for "in stock for delivery", so that case is judged by the sold-out wording being gone, and it must be seen on two checks in a row before an alert is sent. A pickup count above zero alerts at once.
+- The page behind every stock alert is saved in `state/evidence`. If an alert was wrong, that file shows what the watcher saw.
 - An alert means the page said the console could be added to a cart. Stock can be gone by the time you tap the link.
 - Chrome keeps about 25 tabs open and reloads them all day. Expect some battery and memory use.
 - macOS only. The watcher drives Chrome through AppleScript.

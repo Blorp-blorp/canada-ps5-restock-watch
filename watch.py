@@ -48,6 +48,26 @@ def read_json(path, default):
         return default
 
 
+EVIDENCE_DIR = os.path.join(STATE_DIR, "evidence")
+EVIDENCE_KEPT = 40
+
+
+def save_evidence(items) -> None:
+    """Save what a page showed at the moment it looked in stock. Keeps the newest 40 files."""
+    if not items:
+        return
+    try:
+        os.makedirs(EVIDENCE_DIR, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        for n, (entry, page) in enumerate(items):
+            label = re.sub(r"[^a-z0-9]+", "-", engine.store_name(entry).lower()).strip("-")
+            write_json(os.path.join(EVIDENCE_DIR, f"{stamp}-{label}-{n}.json"), {"entry": entry, "page": page})
+        for old in sorted(os.listdir(EVIDENCE_DIR))[:-EVIDENCE_KEPT]:
+            os.remove(os.path.join(EVIDENCE_DIR, old))
+    except OSError as error:
+        print(f"PROBLEM  could not save evidence: {error}")
+
+
 def write_json(path, data, private=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -139,6 +159,11 @@ def run_pass(config, dry_run=False, verbose=True, everything=False):
         write_json(os.path.join(STATE_DIR, "last-pages.json"),
                    [{"entry": e, "page": p if isinstance(p, dict) else {"error": str(p)}}
                     for e, p in zip(entries, raw_pages)])
+    # Keep the page behind every stock alert and every held sighting, so a wrong one can be studied.
+    keep = {a.get("page") for a in alerts if a.get("kind") == "stock"}
+    keep |= {v.get("page") for k, v in (new_state.get("pending") or {}).items() if k not in (state.get("pending") or {})}
+    if not dry_run:
+        save_evidence([(e, p) for e, p in zip(entries, raw_pages) if e["url"] in keep and isinstance(p, dict)])
     if entries or feed_items is not None:
         report = [time.strftime("%Y-%m-%d %H:%M:%S") + f"  pages {len(entries)}  alerts {len(alerts)}  timings {timings}"]
         report += log + [f"ALERT    {a['title']}" for a in alerts]

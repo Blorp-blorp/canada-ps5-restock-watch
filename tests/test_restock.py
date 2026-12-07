@@ -147,20 +147,30 @@ class Readers(unittest.TestCase):
         live = page("$874.99\nDelivery", [("Add to Cart", True)], [offer("InStock", 874.99)])
         self.assertTrue(self.one(url, live).in_stock)
 
+    STAPLES_SOLD = ("Out of Stock\nNOTIFY ME\nSimilar item available for delivery\n1 available\nAdd to Cart\n"
+                    "Delivery currently unavailable\nOut of stock at your store\nPickup in store at 1 Main Street\n"
+                    "Check other stores\n0 in stock\nOh no, this item is unavailable.\n$749.99")
+
     def test_staples_reads_the_fulfilment_block(self):
         url = "https://www.staples.ca/products/3140351-en-sony-playstation-5-digital-edition-console"
         # As seen sold out: cart buttons for similar items are live, and the pickup wording varies by store.
-        sold = page("Out of Stock\nNOTIFY ME\nSimilar item available for delivery\n1 available\nAdd to Cart\n"
-                    "Delivery currently unavailable\nOut of stock at your store\nPickup in store at 1 Main Street\n"
-                    "Check other stores\n0 in stock\nOh no, this item is unavailable.\n$749.99",
-                    [("NOTIFY ME", False), ("Add to Cart", True), ("Add to Cart", True)])
+        sold = page(self.STAPLES_SOLD, [("NOTIFY ME", False), ("Add to Cart", True), ("Add to Cart", True)])
         self.assertFalse(self.one(url, sold).in_stock)
-        delivery = page("$749.99\nPickup in store at 1 Main Street\nCheck other stores\n0 in stock", [("Add to Cart", True)])
-        self.assertTrue(self.one(url, delivery).in_stock)
         pickup = page("$749.99\nDelivery currently unavailable\nPickup in store at 1 Main Street\n3 in stock")
-        self.assertTrue(self.one(url, pickup).in_stock)
+        f = self.one(url, pickup)
+        self.assertEqual((f.in_stock, f.unconfirmed), (True, False), "a pickup count is positive evidence")
         with self.assertRaises(stores.PageProblem):
             stores.read(page("$749.99\nAdd to Cart", [("Add to Cart", True)]), entry(url))
+
+    def test_staples_delivery_is_weak_evidence(self):
+        url = "https://www.staples.ca/products/3140351-en-sony-playstation-5-digital-edition-console"
+        delivery = page("$749.99\nPickup in store at 1 Main Street\nCheck other stores\n0 in stock", [("Add to Cart", True)])
+        f = self.one(url, delivery)
+        self.assertEqual((f.in_stock, f.unconfirmed), (True, True), "no sold-out wording: held for a second read")
+        # Part way through loading: the pickup line is there, the delivery line is not, the rest is.
+        for missing in ("Delivery currently unavailable\n", "Oh no, this item is unavailable.\n"):
+            half = page(self.STAPLES_SOLD.replace(missing, ""), [("NOTIFY ME", False), ("Add to Cart", True)])
+            self.assertFalse(self.one(url, half).in_stock, "any one sold-out sign is enough")
 
     def test_ebgames_visions_canadacomputers(self):
         eb = "https://www.ebgames.ca/shop/playstation-5-digital-edition-slim-120914"
@@ -297,6 +307,30 @@ class Decisions(unittest.TestCase):
         alerts, _, log = run([(EB, [row]), (STAPLES, [own])])
         self.assertEqual(alerts, [])
         self.assertEqual(len([ln for ln in log if "Staples" in ln]), 1)
+
+    def test_weak_evidence_needs_two_reads_in_a_row(self):
+        weak = lambda: finding(unconfirmed=True)  # noqa: E731
+        alerts, state, log = run([(STAPLES, [weak()])])
+        self.assertEqual(alerts, [])
+        self.assertTrue(any(ln.startswith("WAITING") for ln in log))
+        self.assertEqual(state["live"], {})
+        gone_alerts, gone, log = run([(STAPLES, [finding(in_stock=False)])], state, now=T0 + 80)
+        self.assertEqual((gone_alerts, gone["pending"], gone["live"]), ([], {}, {}), "a one-read blip never alerts")
+        self.assertTrue(any(ln.startswith("DROPPED") for ln in log))
+        _, skipped, _ = run([(EB, [finding("EB Games", "x", EB["url"], False)])], state, now=T0 + 40)
+        self.assertEqual(len(skipped["pending"]), 1, "still waiting while its page was not read")
+        problem = stores.PageProblem("Staples: the stock section had not loaded")
+        _, failed, _ = run([(STAPLES, problem)], state, now=T0 + 80)
+        self.assertEqual(len(failed["pending"]), 1, "a failed read neither confirms nor drops it")
+        alerts, state, _ = run([(STAPLES, [weak()])], state, now=T0 + 80)
+        self.assertEqual([a["title"] for a in alerts], ["IN STOCK at Staples: PS5 Digital (Staples)"])
+        self.assertIn("two reads in a row", alerts[0]["body"])
+        self.assertEqual(alerts[0]["page"], STAPLES["url"])
+        self.assertEqual(state["pending"], {})
+        alerts, state, _ = run([(STAPLES, [weak()])], state, now=T0 + 160)
+        self.assertEqual(alerts, [], "already alerted")
+        strong, _, _ = run([(STAPLES, [finding()])])
+        self.assertEqual(len(strong), 1, "ordinary findings still alert at once")
 
     def test_a_failed_page_keeps_what_it_had_and_warns_after_three(self):
         _, state, _ = run([(STAPLES, [finding()]), (EB, [finding("EB Games", "PS5 Pro (EB Games)", EB["url"], False)])])

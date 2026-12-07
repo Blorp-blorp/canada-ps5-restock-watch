@@ -135,6 +135,8 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
     log: List[str] = []
     live_before: Dict[str, dict] = dict(state.get("live") or {})
     live: Dict[str, dict] = {}
+    pending_before = dict(state.get("pending") or {})   # weak sightings waiting for a second read
+    pending: Dict[str, dict] = {}
     pages: Dict[str, dict] = {u: dict(v) for u, v in (state.get("pages") or {}).items()}
     store_state: Dict[str, dict] = {n: dict(v) for n, v in (state.get("stores") or {}).items()}
     warn_after = int(setting(config, "warn_after_failures"))
@@ -209,13 +211,20 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
                        f"  [{reason}; {'; '.join(f.notes)[:90]}]")
             if not ok:
                 continue
+            if f.unconfirmed and f.key not in live_before and f.key not in pending_before:
+                # Weak evidence, first sighting: hold the alert until the next read agrees.
+                pending[f.key] = {"since": now, "page": entry["url"], "name": f.name}
+                log.append(f"WAITING  {f.store}: {f.name[:60]} looks in stock on weak evidence; "
+                           "alerting if the next read agrees")
+                continue
             since = live_before.get(f.key, {}).get("since", now)
             live[f.key] = {"name": f.name, "store": f.store, "price": f.price, "url": f.url, "since": since}
             if f.key not in live_before:
+                twice = "; seen on two reads in a row" if f.key in pending_before else ""
                 stock_alerts.append({
-                    "kind": "stock", "priority": "urgent", "url": f.url,
+                    "kind": "stock", "priority": "urgent", "url": f.url, "page": entry["url"],
                     "title": f"IN STOCK at {f.store}: {f.name[:80]}",
-                    "body": f"{_price_text(f)} at {f.store}. " + "; ".join(f.notes)})
+                    "body": f"{_price_text(f)} at {f.store}. " + "; ".join(f.notes) + twice})
 
     if not offline:
         for entry, error in failed:
@@ -253,6 +262,13 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
         for f in findings:
             if f.key in live:
                 live[f.key]["page"] = entry["url"]
+    # A weak sighting whose page was not read this pass keeps waiting. One whose page was read
+    # and no longer shows stock is dropped without an alert.
+    for key, item in pending_before.items():
+        if key not in pending and key not in live and item.get("page") not in checked_ok_urls:
+            pending[key] = item
+        elif key not in pending and key not in live:
+            log.append(f"DROPPED  {item.get('name', key)[:70]}: the next read did not show stock, so no alert was sent")
 
     if len(stock_alerts) > MAX_STOCK_ALERTS_PER_PASS:
         extra = stock_alerts[MAX_STOCK_ALERTS_PER_PASS:]
@@ -310,7 +326,7 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
         alerts.append({"kind": "summary", "priority": "low", "title": "Restock watch is running", "body": body, "url": ""})
         counts, summary_day = {"passes": 0, "since": day}, day
 
-    new_state = {"live": live, "pages": pages, "stores": store_state, "chrome": chrome, "feed": feed_state, "network": trouble,
+    new_state = {"live": live, "pages": pages, "stores": store_state, "chrome": chrome, "feed": feed_state, "network": trouble, "pending": pending,
                  "counts": counts, "summary_day": summary_day, "last_pass": now,
                  "timings": timings or state.get("timings") or {}}
     return alerts, new_state, log

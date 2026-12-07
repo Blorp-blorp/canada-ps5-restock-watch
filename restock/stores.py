@@ -30,6 +30,8 @@ class Finding:
     seller: str = ""
     notes: List[str] = field(default_factory=list)
     listed: bool = False            # True when it came from a listing page, not a page chosen by the user
+    unconfirmed: bool = False       # True when "in stock" rests on sold-out wording being absent, which a
+                                    # half-loaded page also shows. Alerted only if the next read agrees.
 
     @property
     def key(self) -> str:
@@ -341,16 +343,30 @@ def read_costco(page: dict, entry: dict) -> List[Finding]:
 def read_staples(page: dict, entry: dict) -> List[Finding]:
     """Staples.ca product page. Its product data says 'available' regardless of stock, and the page
     always has cart buttons for 'similar items', so neither is used. The fulfilment block is read
-    instead. Sold out (2 and 3 Dec 2026): 'Delivery currently unavailable' plus '0 in stock' for
-    pickup; the pickup wording changes with the store chosen in the browser."""
+    instead. Sold out (2 to 7 Dec 2026): an 'Out of Stock' line, a NOTIFY ME button, 'Delivery
+    currently unavailable', and '0 in stock' for pickup at the store chosen in the browser.
+
+    A pickup count above zero is positive evidence. Delivery has no wording seen yet for the
+    in-stock case, so it is inferred from every sold-out sign being gone. The page fills in those
+    signs in stages, and false alerts came from reads taken part way (6 and 7 Dec 2026), so a
+    delivery-only verdict is marked unconfirmed and must be seen on two reads in a row."""
     low = check_loaded(page, "Staples")
     if not ("pickup in store" in low or "check other stores" in low or "delivery currently" in low):
         raise PageProblem("Staples: the stock section had not loaded")
-    delivery = "delivery currently unavailable" not in low and "this item is unavailable" not in low
+    lines = [ln.lower() for ln in lines_of(page)]
+    signs = [name for name, there in (
+        ("out of stock line", "out of stock" in lines),
+        ("notify me button", "notify me" in lines or any(b[0].strip().lower() == "notify me" for b in page.get("buttons") or [])),
+        ("delivery unavailable", "delivery currently unavailable" in low),
+        ("item unavailable", "this item is unavailable" in low),
+        ("out of stock at your store", "out of stock at your store" in low)) if there]
     pickup = re.search(r"(?<![\d.,$])([1-9]\d*) in stock", low)
-    return [_finding("Staples", entry, page, bool(delivery or pickup),
-                     ["delivery " + ("available" if delivery else "unavailable"),
-                      "pickup at the browser's chosen store: " + (pickup.group(0) if pickup else "none")])]
+    delivery = not signs
+    found = _finding("Staples", entry, page, bool(delivery or pickup),
+                     ["delivery: no sold-out wording on the page" if delivery else "sold-out signs: " + ", ".join(signs[:3]),
+                      "pickup at the browser's chosen store: " + (pickup.group(0) if pickup else "none")])
+    found.unconfirmed = bool(delivery and not pickup)
+    return [found]
 
 
 def read_ebgames(page: dict, entry: dict) -> List[Finding]:
