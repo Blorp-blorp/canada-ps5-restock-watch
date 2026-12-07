@@ -346,6 +346,31 @@ class Decisions(unittest.TestCase):
         alerts, state, _ = run([(STAPLES, [finding()])], state, now=T0 + 400)
         self.assertEqual([a["title"] for a in alerts], ["Restock watch can read PS5 Digital (Staples) again"])
 
+    def test_a_store_can_have_a_quiet_period_before_its_warning(self):
+        bb = {"url": "https://www.bestbuy.ca/en-ca/category/ps5-consoles/1", "name": "Best Buy PS5 consoles"}
+        config = {"pages": [bb, STAPLES], "deal_feed": {"enabled": False}}
+        denied = stores.PageProblem("Best Buy: the page is a bot check")
+        fine = (STAPLES, [finding(in_stock=False)])
+        state, seen = {}, []
+        for minute in range(0, 115, 5):
+            alerts, state, _ = run([(bb, denied), fine], state, config=config, now=T0 + 60 * minute)
+            seen += [a["title"] for a in alerts]
+        self.assertEqual(seen, [], "nothing for the first two hours")
+        back, recovered, _ = run([(bb, [finding("Best Buy", "x", bb["url"], False)]), fine], state, config=config, now=T0 + 60 * 116)
+        self.assertEqual(back, [], "it came back inside the quiet period, so no message either way")
+        for minute in range(115, 130, 5):
+            alerts, state, _ = run([(bb, denied), fine], state, config=config, now=T0 + 60 * minute)
+            seen += [a["title"] for a in alerts]
+        self.assertEqual(seen, ["Restock watch cannot read Best Buy PS5 consoles"], "one message once it passes two hours")
+        alerts, state, _ = run([(bb, [finding("Best Buy", "x", bb["url"], False)]), fine], state, config=config, now=T0 + 60 * 140)
+        self.assertEqual([a["title"] for a in alerts], ["Restock watch can read Best Buy PS5 consoles again"])
+        none = {**config, "warn_after_minutes_by_store": {"Best Buy": 0}}
+        state, seen = {}, []
+        for i in range(3):
+            alerts, state, _ = run([(bb, denied), fine], state, config=none, now=T0 + 300 * i)
+            seen += alerts
+        self.assertEqual(len(seen), 1, "set to 0, Best Buy warns after three failed checks like any other store")
+
     def test_no_internet_counts_against_nobody(self):
         problem = stores.PageProblem("the page was empty or did not finish loading")
         state = {}

@@ -136,7 +136,7 @@ The watcher sees exactly what its Chrome window sees. No store needs you to sign
 
 Signing in does help you buy faster. If you are signed in at a store in the browser you will use to buy, with a saved address and payment method, checkout takes seconds. On a phone, that means the store's app or your phone browser, since the alert opens there.
 
-Stores sometimes show a "verify you are human" page to the watcher's tabs. The watcher cannot pass those and does not try. It slows down for that store and warns you after three failed reads in a row. Click through the check yourself in that tab and it recovers on the next pass.
+Stores sometimes show a "verify you are human" page to the watcher's tabs. The watcher cannot pass those and does not try. It slows down for that store and warns you after three failed reads in a row. Best Buy is the exception. It refuses the watcher for stretches and then lets it back in, so its warning is held until the page has been unreadable for two hours. Change `warn_after_minutes_by_store` in `config.json` to adjust that. Click through the check yourself in that tab and it recovers on the next pass.
 
 ## Choosing what to be alerted for
 
@@ -210,6 +210,10 @@ Then delete the folder. Nothing else is left behind except the log file named ab
 ## A note on store terms
 
 This reloads public product pages in your own browser at about the pace of a person refreshing by hand. Store terms of use often restrict automated access. Read them and decide for yourself. Keep the check interval where it is or slower, and do not run this on many machines.
+
+## Changes
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Credit
 

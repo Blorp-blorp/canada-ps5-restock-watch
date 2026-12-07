@@ -16,6 +16,7 @@ DEFAULTS = {
     "seconds_between_checks": 75,
     "seconds_between_checks_by_store": {},
     "pages_per_check_by_store": {"Best Buy": 1},
+    "warn_after_minutes_by_store": {"Best Buy": 120},
     "london_drugs_postal_code": "",
     "warn_after_failures": 3,
     "daily_summary_hour": 9,
@@ -140,6 +141,7 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
     pages: Dict[str, dict] = {u: dict(v) for u, v in (state.get("pages") or {}).items()}
     store_state: Dict[str, dict] = {n: dict(v) for n, v in (state.get("stores") or {}).items()}
     warn_after = int(setting(config, "warn_after_failures"))
+    quiet_minutes = {**DEFAULTS["warn_after_minutes_by_store"], **(config.get("warn_after_minutes_by_store") or {})}
 
     for entry, _ in results:
         pages.setdefault(entry["url"], {})["last_try"] = now
@@ -202,6 +204,7 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
         if page.get("warned"):
             recovered.setdefault(store_name(entry), []).append(entry)
         page.update({"fails": 0, "warned": False, "last_ok": now})
+        page.pop("failing_since", None)
         for f in findings:
             if f.key in seen_keys or (f.listed and f.key in direct):
                 continue  # the same product on two listing pages, or on its own page as well
@@ -234,7 +237,11 @@ def digest(config: dict, state: dict, results: List[Tuple[dict, object]], feed_i
                 continue
             page = pages.setdefault(entry["url"], {})
             page["fails"] = page.get("fails", 0) + 1
-            if page["fails"] >= warn_after and not page.get("warned"):
+            page.setdefault("failing_since", now)
+            # Some stores refuse the watcher for a stretch and then let it back in. Their warning
+            # waits until the page has been unreadable for the store's quiet period.
+            quiet = 60 * float(quiet_minutes.get(store_name(entry)) or 0)
+            if page["fails"] >= warn_after and not page.get("warned") and now - page["failing_since"] >= quiet:
                 page["warned"] = True
                 newly_failing.setdefault(store_name(entry), []).append((entry, str(error), page["fails"]))
 

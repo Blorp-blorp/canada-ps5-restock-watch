@@ -126,6 +126,9 @@
   "pages_per_check_by_store": {
     "Best Buy": 1
   },
+  "warn_after_minutes_by_store": {
+    "Best Buy": 120
+  },
   "london_drugs_postal_code": "",
   "alerts": {
     "ntfy_topic": "",
